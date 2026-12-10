@@ -78,6 +78,44 @@ Analysis).
    tuning by caller; the injection still reaches the model, which could mislead a customer
    without touching the payroll.
 
+### Evidence: what a new Azure address is asked for
+
+The model above has an attacker who reaches the agent through its data. A separate experiment
+measured the other road in, the open internet. On 2026-12-10 I ran eight decoy hosts, one in
+each of eight Azure regions, that answered HTTP on ports 80 and 8080 and logged every request.
+They are not part of this repository and held nothing real. Nobody had been told the addresses.
+In just under eleven hours (05:43 to 16:30 UTC) they took 1,067 web requests from 314 addresses.
+These asked for an AI endpoint or a file of secrets:
+
+| Asked for | Requests | Addresses | Hosts of 8 |
+| --- | ---: | ---: | ---: |
+| An MCP tool server: `/mcp`, `/mcp/`, `/api/mcp`, `/sse` | 24 | 7 | 5 |
+| A model API: `/v1/models`, `/v1/completions`, `/v1/embeddings` | 3 | 1 | 1 |
+| `/llms.txt` | 1 | 1 | 1 |
+| `.env` under eleven names (`.env.local`, `.env.production`, `.env.bak` and others), and `/../.env` | 42 | 15 | 8 |
+| `.git/config` and other files under `.git/` | 17 | 4 | 6 |
+| `.aws/credentials`, `.aws/config` | 3 | 2 | 2 |
+
+The seven addresses that asked for `/sse` are the seven that asked for `/mcp`. Two of the
+requests were an MCP `initialize` message, from clients that named themselves
+`internet-census-mcp-scanner` and `fingerprint`. The hosts came up between 05:43 and 06:06 UTC,
+and the first of these requests arrived at 08:45. Scanners now look for an agent's tool server
+as they look for a forgotten `.env`, on addresses three hours old.
+
+What it means for this design:
+
+- The agent runs as a job with no inbound endpoint. Its tools are methods in its own process,
+  and the mock order API listens on `127.0.0.1` only. None of these requests has anything to
+  reach in the agent. An agent that served its tools over MCP on a public address would need
+  authentication from its first hour.
+- Two things in the lab do face the internet. The SIEM VM has a public address, and its network
+  rule denies every inbound connection. Both storage accounts accept requests from any network,
+  and answer only a Microsoft Entra identity that holds a role on them.
+- The agent signs in with a managed identity and the storage accounts refuse shared keys, so
+  there is no storage key in a file for such a request to fetch.
+- The counts are small and come from one day. They show that this probing exists and is
+  automatic. They do not show how common it is.
+
 ## Run it
 
 You need an Azure subscription where you are Owner, the Azure CLI, Terraform 1.14, and the
